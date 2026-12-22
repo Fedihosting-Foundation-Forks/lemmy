@@ -2,9 +2,9 @@
 //! `GET /comment/report`, `GET /private_message/report`).
 //!
 //! Like the list endpoints, only admins and moderators may call them: admins see every report,
-//! moderators only the reports of communities they moderate (and are not banned from), private
-//! message reports are admin only. A report the caller may not see must look exactly like a
-//! report that does not exist.
+//! moderators only the reports of communities they moderate, and nobody sees reports of a
+//! community they are banned from. Private message reports are admin only. A report the caller
+//! may not see must look exactly like a report that does not exist.
 
 use crate::{
   comment_report::get::get_comment_report,
@@ -53,7 +53,7 @@ use lemmy_db_schema::{
 use lemmy_db_views::{
   comment_report_view::CommentReportQuery,
   post_report_view::PostReportQuery,
-  structs::LocalUserView,
+  structs::{CommentReportView, LocalUserView, PostReportView},
 };
 use lemmy_utils::error::{LemmyErrorType, LemmyResult};
 use pretty_assertions::assert_eq;
@@ -298,6 +298,20 @@ async fn comment_report_listed(
 ) -> LemmyResult<bool> {
   let reports = CommentReportQuery::default().list(pool, user).await?;
   Ok(reports.iter().any(|r| r.comment_report.id == report_id))
+}
+
+/// Unresolved post and comment reports of the community, as counted for the report badge
+async fn report_counts(
+  pool: &mut DbPool<'_>,
+  user: &LocalUserView,
+  community: &Community,
+) -> LemmyResult<i64> {
+  let admin = user.local_user.admin;
+  let id = Some(community.id);
+  Ok(
+    PostReportView::get_report_count(pool, user.person.id, admin, id).await?
+      + CommentReportView::get_report_count(pool, user.person.id, admin, id).await?,
+  )
 }
 
 #[tokio::test]
@@ -609,6 +623,7 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
   );
   assert!(!post_report_listed(pool, &mod_a, f.post_report_a.id).await?);
   assert!(!comment_report_listed(pool, &mod_a, f.comment_report_a.id).await?);
+  assert_eq!(0, report_counts(pool, &mod_a, &f.community_a).await?);
   // Unbanning restores access
   CommunityPersonBan::unban(
     pool,
@@ -624,8 +639,9 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
     get_post(&context, &mod_a, f.post_report_a.id).await?
   );
   assert!(post_report_listed(pool, &mod_a, f.post_report_a.id).await?);
+  assert_eq!(2, report_counts(pool, &mod_a, &f.community_a).await?);
 
-  // Admins are not limited by community bans, the same as for resolving reports
+  // A community ban hides the reports from admins as well
   CommunityPersonBan::ban(
     pool,
     &CommunityPersonBanForm {
@@ -637,14 +653,21 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
   .await?;
   let admin = reload(pool, &f.admin).await?;
   assert_eq!(
-    f.post_report_a.id,
-    get_post(&context, &admin, f.post_report_a.id).await?
+    http_error(get_post(&context, &admin, missing_post_report).await).await,
+    http_error(get_post(&context, &admin, f.post_report_a.id).await).await
   );
   assert_eq!(
-    f.comment_report_a.id,
-    get_comment(&context, &admin, f.comment_report_a.id).await?
+    Some(LemmyErrorType::CouldntFindCommentReport),
+    error_of(get_comment(&context, &admin, f.comment_report_a.id).await)
   );
-  assert!(post_report_listed(pool, &admin, f.post_report_a.id).await?);
+  assert!(!post_report_listed(pool, &admin, f.post_report_a.id).await?);
+  assert!(!comment_report_listed(pool, &admin, f.comment_report_a.id).await?);
+  assert_eq!(0, report_counts(pool, &admin, &f.community_a).await?);
+  // Reports of other communities stay visible
+  assert_eq!(
+    f.post_report_b.id,
+    get_post(&context, &admin, f.post_report_b.id).await?
+  );
 
   // Site banned or deleted moderators and admins are rejected before any report is read, so
   // the answer doesn't depend on the id

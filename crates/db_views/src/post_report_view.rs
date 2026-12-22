@@ -196,23 +196,26 @@ fn queries<'a>() -> Queries<
 
     query = query.limit(limit).offset(offset);
 
-    // If its not an admin, get only the ones you mod, and none of communities you are banned from
+    // Never show reports of communities you are banned from, not even to admins
+    let my_ban = aliases::community_person_ban1;
+    let query = query
+      .left_join(
+        my_ban.on(
+          my_ban
+            .field(community_person_ban::community_id)
+            .eq(post::community_id)
+            .and(
+              my_ban
+                .field(community_person_ban::person_id)
+                .eq(user.person.id),
+            ),
+        ),
+      )
+      .filter(my_ban.field(community_person_ban::person_id).is_null());
+
+    // If its not an admin, get only the ones you mod
     if !user.local_user.admin {
-      let my_ban = aliases::community_person_ban1;
       query
-        .left_join(
-          my_ban.on(
-            my_ban
-              .field(community_person_ban::community_id)
-              .eq(post::community_id)
-              .and(
-                my_ban
-                  .field(community_person_ban::person_id)
-                  .eq(user.person.id),
-              ),
-          ),
-        )
-        .filter(my_ban.field(community_person_ban::person_id).is_null())
         .inner_join(
           community_moderator::table.on(
             community_moderator::community_id
@@ -242,7 +245,8 @@ impl PostReportView {
     queries().read(pool, (report_id, my_person_id)).await
   }
 
-  /// returns the current unresolved post report count for the communities you mod
+  /// returns the current unresolved post report count for the communities you mod, without
+  /// communities you are banned from
   pub async fn get_report_count(
     pool: &mut DbPool<'_>,
     my_person_id: PersonId,
@@ -253,7 +257,15 @@ impl PostReportView {
     let conn = &mut get_conn(pool).await?;
     let mut query = post_report::table
       .inner_join(post::table)
+      .left_join(
+        community_person_ban::table.on(
+          community_person_ban::community_id
+            .eq(post::community_id)
+            .and(community_person_ban::person_id.eq(my_person_id)),
+        ),
+      )
       .filter(post_report::resolved.eq(false))
+      .filter(community_person_ban::person_id.is_null())
       .into_boxed();
 
     if let Some(community_id) = community_id {
