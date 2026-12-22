@@ -8,6 +8,7 @@ use lemmy_api::{
   },
   comment_report::{
     create::create_comment_report,
+    get::get_comment_report,
     list::list_comment_reports,
     resolve::resolve_comment_report,
   },
@@ -60,12 +61,14 @@ use lemmy_api::{
   },
   post_report::{
     create::create_post_report,
+    get::get_post_report,
     list::list_post_reports,
     resolve::resolve_post_report,
   },
   private_message::mark_read::mark_pm_as_read,
   private_message_report::{
     create::create_pm_report,
+    get::get_pm_report,
     list::list_pm_reports,
     resolve::resolve_pm_report,
   },
@@ -224,6 +227,7 @@ pub fn config(cfg: &mut web::ServiceConfig, rate_limit: &RateLimitCell) {
           .route("/like/list", web::get().to(list_post_likes))
           .route("/save", web::put().to(save_post))
           .route("/report", web::post().to(create_post_report))
+          .route("/report", web::get().to(get_post_report))
           .route("/report/resolve", web::put().to(resolve_post_report))
           .route("/report/list", web::get().to(list_post_reports))
           .route("/site_metadata", web::get().to(get_link_metadata)),
@@ -250,6 +254,7 @@ pub fn config(cfg: &mut web::ServiceConfig, rate_limit: &RateLimitCell) {
           .route("/save", web::put().to(save_comment))
           .route("/list", web::get().to(list_comments))
           .route("/report", web::post().to(create_comment_report))
+          .route("/report", web::get().to(get_comment_report))
           .route("/report/resolve", web::put().to(resolve_comment_report))
           .route("/report/list", web::get().to(list_comment_reports)),
       )
@@ -263,6 +268,7 @@ pub fn config(cfg: &mut web::ServiceConfig, rate_limit: &RateLimitCell) {
           .route("/delete", web::post().to(delete_private_message))
           .route("/mark_as_read", web::post().to(mark_pm_as_read))
           .route("/report", web::post().to(create_pm_report))
+          .route("/report", web::get().to(get_pm_report))
           .route("/report/resolve", web::put().to(resolve_pm_report))
           .route("/report/list", web::get().to(list_pm_reports)),
       )
