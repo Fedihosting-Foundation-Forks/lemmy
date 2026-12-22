@@ -1,6 +1,8 @@
 pub mod api_routes_http;
 pub mod code_migrations;
 pub mod prometheus_metrics;
+#[cfg(test)]
+mod report_route_tests;
 pub mod root_span_builder;
 pub mod scheduled_tasks;
 pub mod session_middleware;

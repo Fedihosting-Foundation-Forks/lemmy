@@ -583,8 +583,8 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
   let missing_comment_report = CommentReportId(f.comment_report_a.id.0 + 1000);
 
   // A moderator banned from their own community loses access. Lemmy keeps the moderator role
-  // on a community ban, so this is checked separately; the answer is the same as for a missing
-  // report.
+  // on a community ban, so the shared report query filters it out; the answer is the same as
+  // for a missing report, and the list hides the report as well.
   CommunityPersonBan::ban(
     pool,
     &CommunityPersonBanForm {
@@ -607,6 +607,8 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
     Some(LemmyErrorType::CouldntFindCommentReport),
     error_of(get_comment(&context, &mod_a, f.comment_report_a.id).await)
   );
+  assert!(!post_report_listed(pool, &mod_a, f.post_report_a.id).await?);
+  assert!(!comment_report_listed(pool, &mod_a, f.comment_report_a.id).await?);
   // Unbanning restores access
   CommunityPersonBan::unban(
     pool,
@@ -621,6 +623,28 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
     f.post_report_a.id,
     get_post(&context, &mod_a, f.post_report_a.id).await?
   );
+  assert!(post_report_listed(pool, &mod_a, f.post_report_a.id).await?);
+
+  // Admins are not limited by community bans, the same as for resolving reports
+  CommunityPersonBan::ban(
+    pool,
+    &CommunityPersonBanForm {
+      community_id: f.community_a.id,
+      person_id: f.admin.person.id,
+      expires: None,
+    },
+  )
+  .await?;
+  let admin = reload(pool, &f.admin).await?;
+  assert_eq!(
+    f.post_report_a.id,
+    get_post(&context, &admin, f.post_report_a.id).await?
+  );
+  assert_eq!(
+    f.comment_report_a.id,
+    get_comment(&context, &admin, f.comment_report_a.id).await?
+  );
+  assert!(post_report_listed(pool, &admin, f.post_report_a.id).await?);
 
   // Site banned or deleted moderators and admins are rejected before any report is read, so
   // the answer doesn't depend on the id
@@ -635,6 +659,7 @@ async fn test_get_single_report_banned_and_deleted_users() -> LemmyResult<()> {
   for (user, form, expected) in [
     (&f.mod_a, &site_banned, LemmyErrorType::SiteBan),
     (&f.mod_b, &deleted, LemmyErrorType::Deleted),
+    (&f.admin, &deleted, LemmyErrorType::Deleted),
     (&f.admin, &site_banned, LemmyErrorType::SiteBan),
   ] {
     Person::update(pool, user.person.id, form).await?;

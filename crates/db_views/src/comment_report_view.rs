@@ -142,6 +142,10 @@ fn queries<'a>() -> Queries<
                    (options, user): (CommentReportQuery, &'a LocalUserView)| async move {
     let mut query = all_joins(comment_report::table.into_boxed(), user.person.id);
 
+    if let Some(report_id) = options.report_id {
+      query = query.filter(comment_report::id.eq(report_id));
+    }
+
     if let Some(community_id) = options.community_id {
       query = query.filter(post::community_id.eq(community_id));
     }
@@ -164,9 +168,23 @@ fn queries<'a>() -> Queries<
 
     query = query.limit(limit).offset(offset);
 
-    // If its not an admin, get only the ones you mod
+    // If its not an admin, get only the ones you mod, and none of communities you are banned from
     if !user.local_user.admin {
+      let my_ban = aliases::community_person_ban1;
       query
+        .left_join(
+          my_ban.on(
+            my_ban
+              .field(community_person_ban::community_id)
+              .eq(post::community_id)
+              .and(
+                my_ban
+                  .field(community_person_ban::person_id)
+                  .eq(user.person.id),
+              ),
+          ),
+        )
+        .filter(my_ban.field(community_person_ban::person_id).is_null())
         .inner_join(
           community_moderator::table.on(
             community_moderator::community_id
@@ -241,6 +259,8 @@ impl CommentReportView {
 
 #[derive(Default)]
 pub struct CommentReportQuery {
+  /// Only return the report with this id, if the user may see it
+  pub report_id: Option<CommentReportId>,
   pub community_id: Option<CommunityId>,
   pub comment_id: Option<CommentId>,
   pub page: Option<i64>,

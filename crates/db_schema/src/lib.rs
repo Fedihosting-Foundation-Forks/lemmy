@@ -31,11 +31,12 @@ pub mod sensitive;
 pub mod schema;
 #[cfg(feature = "full")]
 pub mod aliases {
-  use crate::schema::{community_moderator, person};
+  use crate::schema::{community_moderator, community_person_ban, person};
   diesel::alias!(
     person as person1: Person1,
     person as person2: Person2,
-    community_moderator as community_moderator1: CommunityModerator1
+    community_moderator as community_moderator1: CommunityModerator1,
+    community_person_ban as community_person_ban1: CommunityPersonBan1
   );
 }
 pub mod source;

@@ -24,6 +24,7 @@ pub async fn list_comment_reports(
   let page = data.page;
   let limit = data.limit;
   let comment_reports = CommentReportQuery {
+    report_id: None,
     community_id,
     comment_id,
     unresolved_only,

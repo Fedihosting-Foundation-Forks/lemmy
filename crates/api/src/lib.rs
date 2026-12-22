@@ -8,16 +8,9 @@ use lemmy_api_common::{
   community::BanFromCommunity,
   context::LemmyContext,
   send_activity::{ActivityChannel, SendActivityData},
-  utils::{
-    check_community_mod_action,
-    check_expire_time,
-    check_user_valid,
-    local_site_to_slur_regex,
-    AUTH_COOKIE_NAME,
-  },
+  utils::{check_expire_time, check_user_valid, local_site_to_slur_regex, AUTH_COOKIE_NAME},
 };
 use lemmy_db_schema::{
-  newtypes::CommunityId,
   source::{
     community::{
       CommunityFollower,
@@ -30,7 +23,6 @@ use lemmy_db_schema::{
     person::Person,
   },
   traits::{Bannable, Crud, Followable},
-  utils::DbPool,
 };
 use lemmy_db_views::structs::LocalUserView;
 use lemmy_utils::{
@@ -276,25 +268,6 @@ pub async fn local_user_view_from_jwt(
   check_user_valid(&local_user_view.person)?;
 
   Ok(local_user_view)
-}
-
-/// Checks that the user may read a single post or comment report of the given community.
-///
-/// Uses the same checks as resolving a report: the user must be an admin, or a moderator of the
-/// community who is not banned from it. Users who fail these checks get `not_found`, the same
-/// error as for a report that doesn't exist, so report ids can't be probed.
-pub(crate) async fn check_report_read_access(
-  local_user_view: &LocalUserView,
-  community_id: CommunityId,
-  not_found: LemmyErrorType,
-  pool: &mut DbPool<'_>,
-) -> LemmyResult<()> {
-  check_community_mod_action(local_user_view, community_id, true, pool)
-    .await
-    .map_err(|e| match e.error_type {
-      LemmyErrorType::NotAModOrAdmin | LemmyErrorType::BannedFromCommunity => not_found.into(),
-      _ => e,
-    })
 }
 
 #[cfg(test)]

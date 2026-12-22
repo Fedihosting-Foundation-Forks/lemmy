@@ -24,6 +24,7 @@ pub async fn list_post_reports(
   let page = data.page;
   let limit = data.limit;
   let post_reports = PostReportQuery {
+    report_id: None,
     community_id,
     post_id,
     unresolved_only,
